@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\ProductVariant;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -114,5 +115,91 @@ class OrderController extends Controller
         );
 
         return $this->show($order->fresh());
+    }
+
+    /** Move one pre-ordered line through its supply lifecycle. */
+    public function updateBackorderItem(Request $request, Order $order, OrderItem $item): JsonResponse
+    {
+        abort_unless($item->order_id === $order->id && $item->is_backorder, 404);
+
+        $data = $this->validateBackorder($request);
+
+        DB::transaction(function () use ($order, $item, $data) {
+            $this->applyBackorder($item, $data);
+            $order->addHistory('backorder_'.$data['backorder_status'], $this->backorderComment($item, $data), 'backorder');
+            $this->promoteIfSupplied($order);
+        });
+
+        return $this->show($order->fresh());
+    }
+
+    /** Update every open pre-ordered line of one variant at once (used from the dashboard supply list). */
+    public function updateBackorderVariant(Request $request): JsonResponse
+    {
+        $data = $this->validateBackorder($request, [
+            'product_variant_id' => ['required', 'integer'],
+        ]);
+
+        $items = OrderItem::where('is_backorder', true)
+            ->where('product_variant_id', $data['product_variant_id'])
+            ->whereHas('order', fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled']))
+            ->with('order')->get();
+
+        DB::transaction(function () use ($items, $data) {
+            foreach ($items as $item) {
+                $this->applyBackorder($item, $data);
+                $item->order->addHistory('backorder_'.$data['backorder_status'], $this->backorderComment($item, $data), 'backorder');
+                $this->promoteIfSupplied($item->order);
+            }
+        });
+
+        return response()->json(['updated' => $items->count(), 'order_ids' => $items->pluck('order_id')->unique()->values()]);
+    }
+
+    private function validateBackorder(Request $request, array $extra = []): array
+    {
+        return $request->validate($extra + [
+            'backorder_status' => ['required', Rule::in(OrderItem::BACKORDER_STATUSES)],
+            'expected_at' => ['nullable', 'date', 'after_or_equal:today'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'expected_at.after_or_equal' => 'Ирэх огноо өнгөрсөн байж болохгүй.',
+        ]);
+    }
+
+    private function applyBackorder(OrderItem $item, array $data): void
+    {
+        $item->update([
+            'backorder_status' => $data['backorder_status'],
+            'expected_at' => $data['backorder_status'] === 'arrived' ? null : ($data['expected_at'] ?? $item->expected_at),
+            'backorder_note' => array_key_exists('note', $data) ? $data['note'] : $item->backorder_note,
+        ]);
+    }
+
+    private function backorderComment(OrderItem $item, array $data): string
+    {
+        $text = "{$item->product_name}".($item->variant_label ? " ({$item->variant_label})" : '').' × '.$item->quantity;
+        if ($data['backorder_status'] !== 'arrived' && ! empty($data['expected_at'])) {
+            $text .= ' · ирэх огноо '.$data['expected_at'];
+        }
+        if (! empty($data['note'])) {
+            $text .= ' — '.$data['note'];
+        }
+
+        return $text;
+    }
+
+    /** Once every pre-ordered line is on hand, a paid order can be picked. */
+    private function promoteIfSupplied(Order $order): void
+    {
+        $order->refresh();
+        if ($order->status !== 'confirmed') {
+            return;
+        }
+        $pending = $order->items()->where('is_backorder', true)->where('backorder_status', '!=', 'arrived')->exists();
+        if (! $pending) {
+            $order->update(['status' => 'processing']);
+            $order->addHistory('processing', 'Урьдчилсан захиалгын бүх бараа ирсэн тул бэлтгэж эхэллээ');
+        }
     }
 }

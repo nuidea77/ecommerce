@@ -66,8 +66,9 @@ class DashboardController extends Controller
         ])->get(['id', 'name', 'phone', 'is_active']);
 
         $backorderItems = OrderItem::where('is_backorder', true)
+            ->where(fn ($q) => $q->whereNull('backorder_status')->orWhere('backorder_status', '!=', 'arrived'))
             ->whereHas('order', fn ($q) => $q->whereNotIn('status', ['delivered', 'cancelled']))
-            ->select('product_variant_id', 'product_name', 'variant_label', DB::raw('SUM(quantity) as qty'), DB::raw('COUNT(DISTINCT order_id) as orders'))
+            ->select('product_variant_id', 'product_name', 'variant_label', DB::raw('SUM(quantity) as qty'), DB::raw('COUNT(DISTINCT order_id) as orders'), DB::raw('MIN(backorder_status) as backorder_status'), DB::raw('MIN(expected_at) as expected_at'))
             ->groupBy('product_variant_id', 'product_name', 'variant_label')->orderByDesc('qty')->take(8)->get();
 
         return response()->json([

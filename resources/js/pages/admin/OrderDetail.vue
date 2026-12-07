@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import api, { errorMessage } from '../../lib/api';
-import { money, dateTime, ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD } from '../../lib/format';
+import { money, dateTime, dateOnly, ORDER_STATUS, PAYMENT_STATUS, PAYMENT_METHOD, BACKORDER_STATUS } from '../../lib/format';
 import { useUiStore } from '../../stores/ui';
 import StatusBadge from '../../components/ui/StatusBadge.vue';
 import OrderTimeline from '../../components/OrderTimeline.vue';
@@ -13,12 +13,18 @@ const order = ref(null); const couriers = ref([]);
 const status = reactive({ status: '', comment: '' });
 const courierId = ref('');
 const busy = ref(false);
+const bo = reactive({}); // per-item backorder edit state, keyed by item id
+const today = new Date().toISOString().slice(0, 10);
 
-function apply(data) { order.value = data.order; couriers.value = data.couriers; status.status = data.order.status; courierId.value = data.order.courier_id || ''; }
+function apply(data) {
+    order.value = data.order; couriers.value = data.couriers; status.status = data.order.status; courierId.value = data.order.courier_id || '';
+    for (const i of data.order.items) if (i.is_backorder) bo[i.id] = { backorder_status: i.backorder_status || 'awaiting', expected_at: i.expected_at || '', note: i.backorder_note || '', open: bo[i.id]?.open || false };
+}
 async function load() { apply((await api.get(`/admin/orders/${route.params.id}`)).data); }
 async function run(fn, msg) { busy.value = true; try { apply((await fn()).data); ui.toast(msg); status.comment = ''; } catch (e) { ui.toast(errorMessage(e), 'error'); } finally { busy.value = false; } }
 const setStatus = () => run(() => api.patch(`/admin/orders/${order.value.id}/status`, status), 'Төлөв шинэчлэгдлээ');
 const setPayment = (p) => run(() => api.patch(`/admin/orders/${order.value.id}/payment`, { payment_status: p }), 'Төлбөрийн төлөв шинэчлэгдлээ');
+const setBackorder = (i) => run(() => api.patch(`/admin/orders/${order.value.id}/items/${i.id}/backorder`, { ...bo[i.id], expected_at: bo[i.id].expected_at || null, note: bo[i.id].note || null }), 'Урьдчилсан барааны төлөв шинэчлэгдлээ').then(() => { if (bo[i.id]) bo[i.id].open = false; });
 const assign = () => run(() => api.patch(`/admin/orders/${order.value.id}/courier`, { courier_id: courierId.value || null }), 'Хүргэлтийн ажилтан шинэчлэгдлээ');
 onMounted(load);
 </script>
@@ -38,7 +44,22 @@ onMounted(load);
                         <ul class="divide-y divide-stone-100">
                             <li v-for="i in order.items" :key="i.id" class="flex gap-4 px-5 py-4 text-sm">
                                 <img :src="i.image" class="h-14 w-14 rounded-lg bg-cream-200/60 object-cover" alt="" />
-                                <div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-stone-500">{{ i.variant_label }} · {{ i.sku }}</p><span v-if="i.is_backorder" class="badge mt-1 bg-amber-100 text-amber-800">Урьдчилсан — бараа ирэхийг хүлээж буй</span></div>
+                                <div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-stone-500">{{ i.variant_label }} · {{ i.sku }}</p><div v-if="i.is_backorder" class="mt-1.5 flex flex-wrap items-center gap-2">
+                                        <StatusBadge :value="i.backorder_status || 'awaiting'" type="backorder" />
+                                        <span v-if="i.expected_at && i.backorder_status !== 'arrived'" class="text-xs text-stone-500">Ирэх огноо: {{ dateOnly(i.expected_at) }}</span>
+                                        <span v-if="i.backorder_note" class="text-xs text-stone-500">· {{ i.backorder_note }}</span>
+                                        <button type="button" @click="bo[i.id].open = !bo[i.id].open" class="text-xs font-medium text-brand-700 hover:underline">{{ bo[i.id]?.open ? 'Хаах' : 'Төлөв өөрчлөх' }}</button>
+                                    </div>
+                                    <div v-if="i.is_backorder && bo[i.id]?.open" class="mt-2 grid gap-2 rounded-xl bg-amber-50 p-3 sm:grid-cols-[1fr_auto]">
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <button v-for="(b, k) in BACKORDER_STATUS" :key="k" type="button" @click="bo[i.id].backorder_status = k" class="rounded-full px-3 py-1 text-xs font-medium ring-1 transition" :class="bo[i.id].backorder_status === k ? 'bg-brand-700 text-white ring-brand-700' : 'bg-white text-stone-700 ring-stone-200 hover:ring-brand-300'">{{ b.label }}</button>
+                                        </div>
+                                        <div class="sm:row-span-2 sm:self-end"><button type="button" @click="setBackorder(i)" :disabled="busy" class="btn-primary btn-sm w-full">Хадгалах</button></div>
+                                        <div class="grid gap-2 sm:grid-cols-2">
+                                            <input v-model="bo[i.id].expected_at" type="date" :min="today" :disabled="bo[i.id].backorder_status === 'arrived'" class="input text-xs" title="Ирэх огноо" />
+                                            <input v-model="bo[i.id].note" class="input text-xs" maxlength="255" placeholder="Тэмдэглэл (нийлүүлэгч, тээврийн дугаар…)" />
+                                        </div>
+                                    </div></div>
                                 <div class="text-right"><p class="font-semibold">{{ money(i.line_total) }}</p><p class="text-xs text-stone-400">{{ money(i.price) }} × {{ i.quantity }}</p></div>
                             </li>
                         </ul>

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import api from '../../lib/api';
-import { money, dateTime, PAYMENT_METHOD } from '../../lib/format';
+import { money, dateTime, dateOnly, PAYMENT_METHOD } from '../../lib/format';
 import { useAuthStore } from '../../stores/auth';
 import AccountShell from '../../components/account/AccountShell.vue';
 import StatusBadge from '../../components/ui/StatusBadge.vue';
@@ -66,7 +66,7 @@ const stepIdx = (s) => ['unassigned', 'assigned', 'picked_up', 'in_transit', 'de
                     <h3 class="flex items-center gap-2 font-semibold"><ClockIcon class="h-5 w-5 text-amber-600" /> Урьдчилсан захиалгын бараа</h3>
                     <p v-if="!d.backorder_items.length" class="mt-3 text-sm text-stone-500">Хүлээгдэж буй урьдчилсан захиалга байхгүй.</p>
                     <ul v-else class="mt-3 divide-y divide-stone-100 text-sm">
-                        <li v-for="i in d.backorder_items" :key="i.id" class="flex items-center gap-3 py-2.5"><img :src="i.image" class="h-10 w-10 rounded-lg bg-cream-200/60 object-cover" alt="" /><div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-xs text-stone-500">{{ i.variant_label }} × {{ i.quantity }} · {{ i.order?.order_number }}</p></div><span class="badge bg-amber-100 text-amber-800">Хүлээгдэж буй</span></li>
+                        <li v-for="i in d.backorder_items" :key="i.id" class="flex items-center gap-3 py-2.5"><img :src="i.image" class="h-10 w-10 rounded-lg bg-cream-200/60 object-cover" alt="" /><div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-xs text-stone-500">{{ i.variant_label }} × {{ i.quantity }} · {{ i.order?.order_number }}<span v-if="i.expected_at && i.backorder_status !== 'arrived'"> · ирэх {{ dateOnly(i.expected_at) }}</span></p></div><StatusBadge :value="i.backorder_status || 'awaiting'" type="backorder" /></li>
                     </ul>
                 </div>
             </div>

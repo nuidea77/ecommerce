@@ -1,7 +1,7 @@
 <script setup>
 import { HISTORY_LABEL, dateTime } from '../lib/format';
 defineProps({ histories: { type: Array, default: () => [] } });
-const dot = (h) => ({ payment: 'bg-emerald-500', delivery: 'bg-sky-500' }[h.type] || (h.status === 'cancelled' ? 'bg-red-500' : 'bg-brand-500'));
+const dot = (h) => ({ payment: 'bg-emerald-500', delivery: 'bg-sky-500', backorder: 'bg-amber-500' }[h.type] || (h.status === 'cancelled' ? 'bg-red-500' : 'bg-brand-500'));
 </script>
 <template>
     <ol class="relative space-y-5 border-l border-stone-200 pl-5">

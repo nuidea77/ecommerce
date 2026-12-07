@@ -116,4 +116,46 @@ class OrderFlowTest extends TestCase
         $this->as($courier)->patchJson("/api/courier/deliveries/{$orderId}/status", ['delivery_status' => 'delivered'])
             ->assertOk()->assertJsonPath('status', 'delivered')->assertJsonPath('payment_status', 'unpaid');
     }
+
+    public function test_admin_tracks_backorder_item_status_and_customer_sees_it(): void
+    {
+        config(['qpay.mock' => true]);
+        $product = $this->makeProduct(stock: 0);
+        $variant = $product->variants->first();
+        $user = User::create(['phone' => '99000011', 'name' => 'C', 'password' => 'password', 'role' => 'customer', 'is_verified' => true]);
+        $admin = User::create(['phone' => '99000012', 'name' => 'A', 'password' => 'password', 'role' => 'admin']);
+
+        $this->as($user)->postJson('/api/cart/items', ['variant_id' => $variant->id, 'quantity' => 2])->assertOk();
+        $res = $this->as($user)->postJson('/api/orders', [
+            'recipient_name' => 'Сарнай', 'phone' => '99001122', 'province' => 'Улаанбаатар', 'district' => 'Хан-Уул', 'khoroo' => '15', 'address' => 'Мишээл',
+        ])->assertCreated();
+        $number = $res->json('order.order_number');
+        $orderId = $res->json('order.id');
+        $itemId = $res->json('order.items.0.id');
+        $this->assertSame('awaiting', $res->json('order.items.0.backorder_status'));
+        $this->as($user)->postJson("/api/orders/{$number}/payment/simulate")->assertOk();
+
+        // Customers cannot touch it; admin moves it to "ordered" with an ETA.
+        $this->as($user)->patchJson("/api/admin/orders/{$orderId}/items/{$itemId}/backorder", ['backorder_status' => 'ordered'])->assertForbidden();
+        $eta = now()->addDays(10)->toDateString();
+        $this->as($admin)->patchJson("/api/admin/orders/{$orderId}/items/{$itemId}/backorder", ['backorder_status' => 'ordered', 'expected_at' => $eta, 'note' => 'Guangzhou нийлүүлэгч'])
+            ->assertOk()->assertJsonPath('order.items.0.backorder_status', 'ordered')->assertJsonPath('order.items.0.expected_at', $eta)->assertJsonPath('order.status', 'confirmed');
+        $this->as($admin)->patchJson("/api/admin/orders/{$orderId}/items/{$itemId}/backorder", ['backorder_status' => 'ordered', 'expected_at' => now()->subDay()->toDateString()])
+            ->assertUnprocessable();
+        $this->as($admin)->patchJson("/api/admin/orders/{$orderId}/items/{$itemId}/backorder", ['backorder_status' => 'nope'])->assertUnprocessable();
+
+        $shown = $this->as($user)->getJson("/api/orders/{$number}")->assertOk();
+        $this->assertSame('ordered', $shown->json('order.items.0.backorder_status'));
+        $this->assertSame('Guangzhou нийлүүлэгч', $shown->json('order.items.0.backorder_note'));
+        $this->assertContains('backorder_ordered', array_column($shown->json('order.histories'), 'status'));
+
+        // Bulk update by variant: goods arrived → paid order auto-moves to processing.
+        $this->as($admin)->patchJson('/api/admin/backorders/variant', ['product_variant_id' => $variant->id, 'backorder_status' => 'arrived'])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->as($user)->getJson("/api/orders/{$number}")->assertOk()
+            ->assertJsonPath('order.items.0.backorder_status', 'arrived')->assertJsonPath('order.items.0.expected_at', null)->assertJsonPath('order.status', 'processing');
+
+        $dash = $this->as($admin)->getJson('/api/admin/dashboard')->assertOk();
+        $this->assertSame([], $dash->json('backorder_items'));
+    }
 }

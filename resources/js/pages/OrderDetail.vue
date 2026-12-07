@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../lib/api';
-import { money, dateTime, PAYMENT_METHOD } from '../lib/format';
+import { money, dateTime, dateOnly, PAYMENT_METHOD } from '../lib/format';
 import StatusBadge from '../components/ui/StatusBadge.vue';
 import OrderTimeline from '../components/OrderTimeline.vue';
 import Spinner from '../components/ui/Spinner.vue';
@@ -65,7 +65,7 @@ onMounted(load);
                         <ul class="divide-y divide-stone-100">
                             <li v-for="i in order.items" :key="i.id" class="flex gap-4 px-5 py-4">
                                 <img :src="i.image" class="h-16 w-16 rounded-xl bg-cream-200/60 object-cover" alt="" />
-                                <div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-sm text-stone-500">{{ i.variant_label }} · SKU {{ i.sku }}</p><span v-if="i.is_backorder" class="badge mt-1 bg-amber-100 text-amber-800">Урьдчилсан захиалга</span></div>
+                                <div class="flex-1"><p class="font-medium">{{ i.product_name }}</p><p class="text-sm text-stone-500">{{ i.variant_label }} · SKU {{ i.sku }}</p><div v-if="i.is_backorder" class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-stone-500"><span class="badge bg-amber-100 text-amber-800">Урьдчилсан захиалга</span><StatusBadge :value="i.backorder_status || 'awaiting'" type="backorder" /><span v-if="i.expected_at && i.backorder_status !== 'arrived'">Ирэх огноо: {{ dateOnly(i.expected_at) }}</span><span v-if="i.backorder_note">· {{ i.backorder_note }}</span></div></div>
                                 <div class="text-right"><p class="font-semibold">{{ money(i.line_total) }}</p><p class="text-xs text-stone-400">{{ money(i.price) }} × {{ i.quantity }}</p></div>
                             </li>
                         </ul>

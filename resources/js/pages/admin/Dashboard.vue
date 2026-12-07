@@ -1,12 +1,24 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue';
-import api from '../../lib/api';
-import { money, dateTime, ORDER_STATUS, PAYMENT_METHOD } from '../../lib/format';
+import api, { errorMessage } from '../../lib/api';
+import { useUiStore } from '../../stores/ui';
+import { money, dateTime, ORDER_STATUS, PAYMENT_METHOD, BACKORDER_STATUS } from '../../lib/format';
 import StatusBadge from '../../components/ui/StatusBadge.vue';
 import Spinner from '../../components/ui/Spinner.vue';
 import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ExclamationTriangleIcon, ShieldCheckIcon, TableCellsIcon, ChartBarIcon } from '@heroicons/vue/24/outline';
 
 const d = ref(null);
+const ui = useUiStore();
+const boBusy = ref(null);
+const today = new Date().toISOString().slice(0, 10);
+async function setVariantBackorder(b, status, expected = b.expected_at) {
+    boBusy.value = b.product_variant_id;
+    try {
+        const { data } = await api.patch('/admin/backorders/variant', { product_variant_id: b.product_variant_id, backorder_status: status, expected_at: status === 'arrived' ? null : expected || null });
+        ui.toast(`${data.updated} захиалгын мөр шинэчлэгдлээ`);
+        await load();
+    } catch (e) { ui.toast(errorMessage(e), 'error'); } finally { boBusy.value = null; }
+}
 const days = ref(14);
 const loading = ref(false);
 const chartView = ref('chart');
@@ -170,7 +182,13 @@ const attentionReason = (o) => o.delivery_status === 'failed' ? { t: 'Хүргэ
                 <div class="card p-5">
                     <h2 class="font-semibold">Нийлүүлэх шаардлагатай <span class="text-xs font-normal text-stone-400">(урьдчилсан захиалга)</span></h2>
                     <ul class="mt-3 divide-y divide-stone-100 text-sm">
-                        <li v-for="b in d.backorder_items" :key="b.product_variant_id" class="flex items-center justify-between py-2.5"><div class="min-w-0"><p class="truncate font-medium">{{ b.product_name }}</p><p class="text-xs text-stone-400">{{ b.variant_label }} · {{ b.orders }} захиалга</p></div><span class="badge bg-amber-100 text-amber-800">{{ b.qty }} ш</span></li>
+                        <li v-for="b in d.backorder_items" :key="b.product_variant_id" class="py-2.5">
+                            <div class="flex items-center justify-between gap-2"><div class="min-w-0"><p class="truncate font-medium">{{ b.product_name }}</p><p class="text-xs text-stone-400">{{ b.variant_label }} · {{ b.orders }} захиалга<span v-if="b.expected_at && b.backorder_status !== 'arrived'"> · ирэх {{ b.expected_at }}</span></p></div><span class="badge shrink-0 bg-amber-100 text-amber-800">{{ b.qty }} ш</span></div>
+                            <div class="mt-1.5 flex items-center gap-2">
+                                <select :value="b.backorder_status || 'awaiting'" @change="setVariantBackorder(b, $event.target.value)" :disabled="boBusy === b.product_variant_id" class="input h-8 flex-1 py-0 text-xs"><option v-for="(st, k) in BACKORDER_STATUS" :key="k" :value="k">{{ st.label }}</option></select>
+                                <input type="date" :min="today" :value="b.expected_at || ''" @change="setVariantBackorder(b, b.backorder_status || 'awaiting', $event.target.value)" :disabled="boBusy === b.product_variant_id" class="input h-8 w-36 py-0 text-xs" title="Ирэх огноо" />
+                            </div>
+                        </li>
                         <li v-if="!d.backorder_items.length" class="py-2 text-stone-500">Хүлээгдэж буй урьдчилсан захиалга алга ✓</li>
                     </ul>
                 </div>

@@ -41,6 +41,13 @@ export const DELIVERY_STATUS = {
     failed: { label: 'Амжилтгүй', cls: 'bg-red-100 text-red-700' },
 };
 
+export const BACKORDER_STATUS = {
+    awaiting: { label: 'Нийлүүлэгчээс хүлээгдэж буй', cls: 'bg-amber-100 text-amber-800' },
+    ordered: { label: 'Нийлүүлэгчид захиалсан', cls: 'bg-sky-100 text-sky-800' },
+    in_transit: { label: 'Тээвэрлэгдэж буй', cls: 'bg-violet-100 text-violet-800' },
+    arrived: { label: 'Ирсэн, бэлэн', cls: 'bg-emerald-100 text-emerald-800' },
+};
+
 export const HISTORY_LABEL = {
     pending: 'Захиалга үүссэн',
     awaiting_payment: 'Төлбөр хүлээгдэж байна',
@@ -57,6 +64,10 @@ export const HISTORY_LABEL = {
     unassigned: 'Хүргэлтийн ажилтан цуцлагдсан',
     picked_up: 'Хүргэгч бараа хүлээн авсан',
     in_transit: 'Хүргэлт замд яваа',
+    backorder_awaiting: 'Урьдчилсан бараа: нийлүүлэгчээс хүлээгдэж буй',
+    backorder_ordered: 'Урьдчилсан бараа: нийлүүлэгчид захиалсан',
+    backorder_in_transit: 'Урьдчилсан бараа: тээвэрлэгдэж буй',
+    backorder_arrived: 'Урьдчилсан бараа ирлээ',
 };
 
 export const ROLE = {

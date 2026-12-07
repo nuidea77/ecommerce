@@ -59,6 +59,8 @@ class OrderSeeder extends Seeder
                     'quantity' => $qty,
                     'line_total' => $line,
                     'is_backorder' => $isBack,
+                    'backorder_status' => $isBack ? (in_array($s['status'], ['shipped', 'delivered']) ? 'arrived' : ['awaiting', 'ordered', 'in_transit'][$i % 3]) : null,
+                    'expected_at' => $isBack && ! in_array($s['status'], ['shipped', 'delivered']) ? now()->addDays(5 + ($i % 3) * 7)->toDateString() : null,
                 ];
             }
 

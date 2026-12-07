@@ -119,6 +119,7 @@ class OrderController extends Controller
                     'quantity' => $item['quantity'],
                     'line_total' => $item['line_total'],
                     'is_backorder' => $isBackorder,
+                    'backorder_status' => $isBackorder ? 'awaiting' : null,
                 ]);
 
                 // Stock may go negative = reserved backorder quantity.

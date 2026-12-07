@@ -72,6 +72,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/orders/{order}/status', [Admin\OrderController::class, 'updateStatus']);
         Route::patch('/orders/{order}/payment', [Admin\OrderController::class, 'updatePayment']);
         Route::patch('/orders/{order}/courier', [Admin\OrderController::class, 'assignCourier']);
+        Route::patch('/orders/{order}/items/{item}/backorder', [Admin\OrderController::class, 'updateBackorderItem']);
+        Route::patch('/backorders/variant', [Admin\OrderController::class, 'updateBackorderVariant']);
         Route::apiResource('users', Admin\UserController::class)->except('show');
     });
 
