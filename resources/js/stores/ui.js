@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import api from '../lib/api';
 
 let id = 0;
 
@@ -15,7 +16,6 @@ export const useUiStore = defineStore('ui', {
         },
         async loadConfig() {
             if (this.config) return this.config;
-            const { default: api } = await import('../lib/api');
             const { data } = await api.get('/config');
             this.config = data;
             return data;
