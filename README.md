@@ -23,6 +23,22 @@ Laravel 12 + Vue 3 + Tailwind CSS 4 + MySQL дээр бүтээсэн бүрэн
 
 ## Суулгах
 
+Шаардлага: PHP 8.2+, Composer, Node.js 20+, MySQL 8 (эсвэл SQLite).
+
+### Хурдан арга (нэг команд)
+
+```bash
+composer setup        # install → .env → key → migrate --seed → storage:link → npm install → build
+composer dev          # php artisan serve + queue + vite хамт асна
+```
+
+→ http://localhost:8000
+
+MySQL ашиглах бол `composer setup`-аас өмнө `.env.example`-ийг `.env` болгон хуулж DB тохиргоогоо оруулна.
+MySQL байхгүй бол `.env` дээр `DB_CONNECTION=sqlite` болгоод бусад `DB_*` мөрийг устгахад `database/database.sqlite` файл автоматаар үүснэ.
+
+### Алхам алхмаар
+
 ```bash
 composer install
 npm install
